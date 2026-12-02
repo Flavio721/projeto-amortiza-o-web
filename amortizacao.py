@@ -28,14 +28,13 @@ MAX_VALOR = Decimal(10) ** 12
 MAX_TAXA_PCT = Decimal(1000)
 
 
-class ErroDeEntrada(ValueError):
-    """Dado informado pelo usuário é inválido."""
+class ErroDeEntrada(ValueError): """Dado informado pelo usuário é inválido."""
 
 
 # --------------------------------------------------------------------------
 # Estruturas e utilitários
 # --------------------------------------------------------------------------
-@dataclass
+
 class Linha:
     periodo: int
     juros: Decimal
@@ -43,8 +42,6 @@ class Linha:
     parcela: Decimal
     saldo: Decimal
 
-
-@dataclass
 class Resultado:
     nome: str
     descricao: str
@@ -52,7 +49,7 @@ class Resultado:
     total_pago: Decimal
     total_juros: Decimal
     saldo_final: Decimal
-    periodo_quitacao: int | None  # None = dívida não quitada no prazo
+    periodo_quitacao: int | None
 
 
 def arredondar(x: Decimal) -> Decimal:
@@ -73,18 +70,12 @@ def _montar(nome: str, descricao: str, linhas: list[Linha]) -> Resultado:
 
 
 def _pmt_price(valor: Decimal, i: Decimal, n: int) -> Decimal:
-    """Prestação constante (exata, sem arredondar)."""
     if i == 0:
         return valor / n
     return valor * i / (1 - (1 + i) ** -n)
 
 
 def _por_amortizacoes(valor, i, amortizacoes, quitar_no_fim=True) -> list[Linha]:
-    """Monta a tabela a partir de uma lista de amortizações por período.
-
-    Juros = saldo anterior x i. Com `quitar_no_fim`, a última amortização é
-    ajustada para zerar o saldo (absorve as diferenças de centavos).
-    """
     saldo = valor
     linhas = [Linha(0, ZERO, ZERO, ZERO, valor)]
     n = len(amortizacoes)
@@ -120,7 +111,6 @@ def ler_decimal(texto, campo: str) -> Decimal:
 
 
 def validar_dados(valor, taxa_pct, meses) -> tuple[Decimal, Decimal, int]:
-    """Valida os dados básicos. Devolve (valor, taxa mensal em fração, meses)."""
     v = ler_decimal(valor, "o valor da dívida")
     if v < 0:
         raise ErroDeEntrada("O valor da dívida não pode ser negativo.")
@@ -149,17 +139,15 @@ def validar_dados(valor, taxa_pct, meses) -> tuple[Decimal, Decimal, int]:
 
 
 # --------------------------------------------------------------------------
-# Sistemas de amortização (uma função independente para cada)
+# Sistemas de amortização
 # --------------------------------------------------------------------------
 def sac(valor: Decimal, i: Decimal, n: int) -> Resultado:
-    """SAC: amortização constante (valor/n); parcelas e juros decrescentes."""
     amorts = [valor / n] * n
     return _montar("SAC", "Sistema de Amortização Constante: a amortização é igual em todos os "
                    "meses; os juros e as parcelas diminuem.", _por_amortizacoes(valor, i, amorts))
 
 
 def price(valor: Decimal, i: Decimal, n: int) -> Resultado:
-    """Price (Francês): parcelas constantes; amortização crescente."""
     pmt = arredondar(_pmt_price(valor, i, n))
     saldo = valor
     linhas = [Linha(0, ZERO, ZERO, ZERO, valor)]
@@ -178,7 +166,6 @@ def price(valor: Decimal, i: Decimal, n: int) -> Resultado:
 
 
 def sam(valor: Decimal, i: Decimal, n: int) -> Resultado:
-    """SAM (Misto): média aritmética entre SAC e Price (parcela, amortização e saldo)."""
     pmt = _pmt_price(valor, i, n)
     a1_price = pmt - valor * i
     amorts = []
@@ -190,20 +177,12 @@ def sam(valor: Decimal, i: Decimal, n: int) -> Resultado:
 
 
 def americano(valor: Decimal, i: Decimal, n: int) -> Resultado:
-    """Americano: paga só os juros a cada mês; o principal é pago de uma vez no fim."""
     amorts = [ZERO] * (n - 1) + [valor]
     return _montar("Americano", "Sistema Americano: só os juros são pagos mensalmente; a dívida "
                    "inteira é amortizada na última parcela.", _por_amortizacoes(valor, i, amorts))
 
 
 def alemao(valor: Decimal, i: Decimal, n: int) -> Resultado:
-    """Alemão: prestações constantes com juros pagos ANTECIPADAMENTE.
-
-    Juros antecipados usam a taxa d = i / (1 + i) sobre o saldo que restará após
-    a amortização do mês. Na liberação do crédito (período 0) já se paga o juro
-    do 1º mês e a última prestação não tem juros.
-        R = PMT_price / (1 + i)        A_k = (1 + i) R - i S_(k-1)
-    """
     d = i / (1 + i)
     r = arredondar(_pmt_price(valor, i, n) / (1 + i))
     saldo = valor
@@ -227,7 +206,6 @@ def alemao(valor: Decimal, i: Decimal, n: int) -> Resultado:
 
 
 def pagamentos_variaveis(valor: Decimal, i: Decimal, n: int, amortizacoes_txt: list[str]) -> Resultado:
-    """Pagamentos variáveis: o usuário informa a amortização de cada mês."""
     if len(amortizacoes_txt) != n:
         raise ErroDeEntrada(f"Informe a amortização dos {n} meses.")
     saldo, amorts = valor, []

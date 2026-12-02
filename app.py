@@ -173,13 +173,19 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(dados)
 
     def do_GET(self):
-        if self.path.split("?")[0] == "/":
+        caminho = self.path.split("?")[0]
+        if caminho == "/":
             self._enviar(pagina({}))
+        elif caminho == "/calcular":  # aberta direto no navegador: volta ao formulário
+            self.send_response(303)
+            self.send_header("Location", "/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
         else:
             self._enviar("<h1>404</h1>", 404)
 
     def do_POST(self):
-        if self.path != "/calcular":
+        if self.path.split("?")[0] not in ("/calcular", "/calcular/"):
             return self._enviar("<h1>404</h1>", 404)
         tam = min(int(self.headers.get("Content-Length") or 0), 1_000_000)
         dados = parse_qs(self.rfile.read(tam).decode("utf-8", "replace"), keep_blank_values=True)
